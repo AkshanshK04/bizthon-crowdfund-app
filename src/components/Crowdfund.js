@@ -1,266 +1,223 @@
-import react from "react";
+import React, { useState } from "react";
 import { ethers } from "ethers";
-import { useState } from "react";
 
 function Crowdfund() {
-  const [balance, setBalance] = useState(null);
-  const [provider, setProvider] = useState(null);
-  const [signer, setSigner] = useState(null);
-  const [signer2, setSigner2] = useState(null);
-  const [contract, setContract] = useState(null);
-  const [contract2, setContract2] = useState(null);
-  const [yourBalance, setYourBalance] = useState(null);
-  const [accounts, setAccounts] = useState(null);
+  const [balance, setBalance] = useState("0");
+  const [yourBalance, setYourBalance] = useState("0");
+  const [account, setAccount] = useState("");
+  const [amount, setAmount] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const contractAddress = "0x5D6A7dd379D2b0015CCEE863AB9FeCf8911713C1";
+  const contractAddress = "0x43f6101505BCA7eF2E6bBb330bEb121513E19b99";
 
-  async function main() {
-    const accounts = await window.ethereum.request({
-      method: "eth_requestAccounts",
-    });
-    console.log(accounts);
-    setAccounts(accounts[0]);
-    const provider1 = new ethers.BrowserProvider(window.ethereum);
-    console.log(provider1);
-    setProvider(provider);
+  let provider, signer, contract;
 
-    const abi = [
-      {
-        inputs: [],
-        name: "endFunding",
-        outputs: [],
-        stateMutability: "nonpayable",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "setFund",
-        outputs: [],
-        stateMutability: "payable",
-        type: "function",
-      },
-      {
-        inputs: [
-          {
-            internalType: "uint256",
-            name: "_endTime",
-            type: "uint256",
-          },
-          {
-            internalType: "uint256",
-            name: "_goalAmount",
-            type: "uint256",
-          },
-        ],
-        stateMutability: "nonpayable",
-        type: "constructor",
-      },
-      {
-        inputs: [
-          {
-            internalType: "uint256",
-            name: "amount",
-            type: "uint256",
-          },
-        ],
-        name: "withdrawalSomeFunds",
-        outputs: [
-          {
-            internalType: "bool",
-            name: "",
-            type: "bool",
-          },
-        ],
-        stateMutability: "nonpayable",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "withdrawlAll",
-        outputs: [
-          {
-            internalType: "bool",
-            name: "",
-            type: "bool",
-          },
-        ],
-        stateMutability: "nonpayable",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "checkAllFunds",
-        outputs: [
-          {
-            internalType: "uint256",
-            name: "",
-            type: "uint256",
-          },
-        ],
-        stateMutability: "view",
-        type: "function",
-      },
-      {
-        inputs: [
-          {
-            internalType: "address",
-            name: "myAddress",
-            type: "address",
-          },
-        ],
-        name: "checkYourFunds",
-        outputs: [
-          {
-            internalType: "uint256",
-            name: "",
-            type: "uint256",
-          },
-        ],
-        stateMutability: "view",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "endTime",
-        outputs: [
-          {
-            internalType: "uint256",
-            name: "",
-            type: "uint256",
-          },
-        ],
-        stateMutability: "view",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "goalAmount",
-        outputs: [
-          {
-            internalType: "uint256",
-            name: "",
-            type: "uint256",
-          },
-        ],
-        stateMutability: "view",
-        type: "function",
-      },
-      {
-        inputs: [],
-        name: "isStarted",
-        outputs: [
-          {
-            internalType: "bool",
-            name: "",
-            type: "bool",
-          },
-        ],
-        stateMutability: "view",
-        type: "function",
-      },
-    ];
+  const abi = [
+    "function setFund() payable",
+    "function checkAllFunds() view returns (uint256)",
+    "function checkYourFunds(address) view returns (uint256)",
+    "function withdrawlAll() returns (bool)",
+    "function goalAmount() view returns (uint256)",
+    "function endTime() view returns (uint256)",
+    "function isStarted() view returns (bool)"
+  ];
 
-    const signer1 = await provider1.getSigner(accounts[0]);
-    const signer2 = await provider1.getSigner(accounts[1]);
-    setSigner2(signer2);
-    setSigner(signer1);
-    const crowdFundContract = new ethers.Contract(
-      contractAddress,
-      abi,
-      signer1
-    );
-    const crowdFundContrac2 = new ethers.Contract(
-      contractAddress,
-      abi,
-      signer2
-    );
-    setContract2(crowdFundContrac2);
-    setContract(crowdFundContract);
-  }
+  // Connect Wallet + Initialize Contract
+  const connectWallet = async () => {
+    if (!window.ethereum) {
+      alert("Please install MetaMask!");
+      return;
+    }
 
-  async function handleBalanceCheck() {
-    const balanceAll = await contract.checkAllFunds();
-    setBalance(balanceAll.toString());
-    console.log(balanceAll.toString());
-  }
+    setLoading(true);
+    setError("");
+    setMessage("");
 
-  async function handleYourBalance() {
-    const yourFunds = await contract.checkYourFunds(provider.getAddress());
-    setYourBalance(yourFunds);
-    console.log(yourFunds);
-  }
+    try {
+      await window.ethereum.request({ method: "eth_requestAccounts" });
+      provider = new ethers.BrowserProvider(window.ethereum);
+      signer = await provider.getSigner();
+      const userAddress = await signer.getAddress();
 
-  async function handleSetFund(e) {
-    const txn = await contract2.setFund({
-      value: ethers.parseUnits(e.value, 18),
-    });
-    await txn.wait();
-    console.log(txn);
-  }
+      contract = new ethers.Contract(contractAddress, abi, signer);
 
-  async function withdrawAll() {
-    const txn = await contract2.withdrawlAll();
-    await txn.wait();
-    console.log(txn);
-  }
+      setAccount(userAddress);
+      await updateBalances(userAddress);
+      setMessage("Wallet connected successfully!");
+    } catch (err) {
+      setError("Failed to connect: " + (err.message || "User rejected"));
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  function shortenAddress(addr) {
-    if (!addr) return "";
-    return addr.slice(0, 6) + "..." + addr.slice(-4);
-  }
+  // Update Total + Your Balance
+  const updateBalances = async (addr) => {
+    if (!contract) return;
+    try {
+      const total = await contract.checkAllFunds();
+      const yours = await contract.checkYourFunds(addr || account);
+
+      setBalance(ethers.formatEther(total));
+      setYourBalance(ethers.formatEther(yours));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Donate Function
+  const donate = async () => {
+    if (!amount || parseFloat(amount) <= 0) {
+      setError("Please enter a valid amount");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("Sending donation...");
+
+    try {
+      const tx = await contract.setFund({
+        value: ethers.parseEther(amount)
+      });
+      await tx.wait();
+      setMessage(`Donated ${amount} ETH successfully!`);
+      setAmount("");
+      await updateBalances();
+    } catch (err) {
+      setError("Donation failed: " + (err.reason || err.message));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Withdraw All (Only if you're the owner — be careful!)
+  const withdrawAll = async () => {
+    setLoading(true);
+    setMessage("Withdrawing all funds...");
+    try {
+      const tx = await contract.withdrawlAll();
+      await tx.wait();
+      setMessage("All funds withdrawn!");
+      await updateBalances();
+    } catch (err) {
+      setError("Withdraw failed: " + (err.reason || err.message));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const shortenAddress = (addr) => addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "Not connected";
 
   return (
-    <>
-      <nav class="navbar bg-body-tertiary">
-        <form class="container-fluid justify-content-start">
-          <button
-            class="btn btn-outline-success me-2"
-            onClick={main}
-            type="button"
-          >
-            Connect Wallet
-          </button>
-          <button
-            class="btn btn-sm btn-outline-secondary m-3"
-            onClick={handleBalanceCheck}
-            type="button"
-          >
-            Get Balance
-          </button>
-          <button
-            class="btn btn-sm btn-outline-secondary"
-            onClick={handleYourBalance}
-            type="button"
-          >
-            Get Your Balance
-          </button>
-          <h5 className="ms-5">{shortenAddress(accounts)}</h5>
-        </form>
-      </nav>
-      <div className="position-absolute top-50 start-50 translate-middle">
-        <div class="input-group mb-3 mt-5">
-          <img className="rounded mx-auto d-block" src="./fund.jpg"/>
-          <span class="input-group-text">₹</span>
-
-          <input
-            type="text"
-            class="form-control"
-            aria-label="Amount (to the nearest rupees)"
-          />
-          <span class="input-group-text">.00</span>
+    <div style={{ fontFamily: "Arial, sans-serif", background: "#f4f4ff", minHeight: "100vh", padding: "20px" }}>
+      {/* Navbar */}
+      <nav style={{ background: "#6a1b9a", color: "white", padding: "15px", borderRadius: "10px", marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h2 style={{ margin: 0 }}>Crowdfund Project</h2>
+        <div>
+          {account ? (
+            <span style={{ background: "#fff", color: "#6a1b9a", padding: "8px 16px", borderRadius: "20px", fontWeight: "bold" }}>
+              {shortenAddress(account)}
+            </span>
+          ) : (
+            <button
+              onClick={connectWallet}
+              disabled={loading}
+              style={{ background: "#fff", color: "#6a1b9a", border: "none", padding: "10px 20px", borderRadius: "30px", fontWeight: "bold", cursor: "pointer" }}
+            >
+              {loading ? "Connecting..." : "Connect Wallet"}
+            </button>
+          )}
         </div>
-        <button className="btn btn-outline-danger m-3" onClick={handleSetFund}>
-          Donate the crowdFund
-        </button>
-        <button className="btn btn-outline-danger" onClick={withdrawAll}>
-          Withdraw All
-        </button>
+      </nav>
+
+      {/* Main Content */}
+      <div style={{ maxWidth: "800px", margin: "0 auto", textAlign: "center" }}>
+        <div style={{ background: "white", borderRadius: "15px", padding: "30px", boxShadow: "0 10px 30px rgba(0,0,0,0.1)" }}>
+          <h1 style={{ color: "#4a148c", marginBottom: "10px" }}>Support Our Cause</h1>
+          <p style={{ color: "#666", fontSize: "18px" }}>Every contribution brings us closer to the goal!</p>
+
+          {/* Balance Display */}
+          <div style={{ margin: "30px 0", padding: "20px", background: "#f8f0ff", borderRadius: "10px" }}>
+            <h3 style={{ margin: "10px 0", color: "#333" }}>
+              Total Raised: <strong style={{ color: "#6a1b9a" }}>{balance} ETH</strong>
+            </h3>
+            {account && (
+              <h4 style={{ margin: "10px 0", color: "#555" }}>
+                Your Contribution: <strong style={{ color: "#9c27b0" }}>{yourBalance} ETH</strong>
+              </h4>
+            )}
+          </div>
+
+          {/* Donation Input */}
+          {account && (
+            <div style={{ margin: "30px 0" }}>
+              <input
+                type="number"
+                step="0.001"
+                placeholder="Enter amount in ETH"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                style={{
+                  padding: "15px",
+                  width: "70%",
+                  fontSize: "18px",
+                  borderRadius: "10px",
+                  border: "2px solid #ddd",
+                  marginRight: "10px"
+                }}
+              />
+              <button
+                onClick={donate}
+                disabled={loading || !amount}
+                style={{
+                  padding: "15px 30px",
+                  fontSize: "18px",
+                  background: loading ? "#999" : "#9c27b0",
+                  color: "white",
+                  border: "none",
+                  borderRadius: "10px",
+                  cursor: loading ? "not-allowed" : "pointer",
+                  fontWeight: "bold"
+                }}
+              >
+                {loading ? "Sending..." : "Donate Now"}
+              </button>
+            </div>
+          )}
+
+          {/* Owner Withdraw Button (Hidden unless you're the owner) */}
+          {account && account.toLowerCase() === "REPLACE_WITH_YOUR_OWNER_ADDRESS".toLowerCase() && (
+            <button
+              onClick={withdrawAll}
+              style={{
+                marginTop: "20px",
+                padding: "12px 25px",
+                background: "#d32f2f",
+                color: "white",
+                border: "none",
+                borderRadius: "8px",
+                cursor: "pointer",
+                fontWeight: "bold"
+              }}
+            >
+              Withdraw All Funds (Owner Only)
+            </button>
+          )}
+
+          {/* Messages */}
+          {message && <div style={{ marginTop: "20px", padding: "15px", background: "#e8f5e8", borderRadius: "8px", color: "green" }}>{message}</div>}
+          {error && <div style={{ marginTop: "20px", padding: "15px", background: "#ffebee", borderRadius: "8px", color: "red" }}>{error}</div>}
+        </div>
+
+        {/* Contract Info */}
+        <p style={{ marginTop: "30px", color: "#888", fontSize: "14px" }}>
+          Contract: {contractAddress}
+        </p>
       </div>
-      <div class="position-absolute top-100 start-50 translate-middle">
-        <h3>Total Balance{balance}</h3>
-        <h3>Your Total Balance{yourBalance}</h3>
-      </div>
-    </>
+    </div>
   );
 }
 
