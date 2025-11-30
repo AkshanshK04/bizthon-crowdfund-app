@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { ethers } from "ethers";
 
 function Crowdfund() {
@@ -12,7 +12,10 @@ function Crowdfund() {
 
   const contractAddress = "0x43f6101505BCA7eF2E6bBb330bEb121513E19b99";
 
-  let provider, signer, contract;
+  // FIX: Persist instances using useRef
+  const providerRef = useRef(null);
+  const signerRef = useRef(null);
+  const contractRef = useRef(null);
 
   const abi = [
     "function setFund() payable",
@@ -24,7 +27,7 @@ function Crowdfund() {
     "function isStarted() view returns (bool)"
   ];
 
-  // Connect Wallet + Initialize Contract
+  // Connect Wallet
   const connectWallet = async () => {
     if (!window.ethereum) {
       alert("Please install MetaMask!");
@@ -37,14 +40,20 @@ function Crowdfund() {
 
     try {
       await window.ethereum.request({ method: "eth_requestAccounts" });
-      provider = new ethers.BrowserProvider(window.ethereum);
-      signer = await provider.getSigner();
-      const userAddress = await signer.getAddress();
 
-      contract = new ethers.Contract(contractAddress, abi, signer);
+      providerRef.current = new ethers.BrowserProvider(window.ethereum);
+      signerRef.current = await providerRef.current.getSigner();
+      const userAddress = await signerRef.current.getAddress();
+
+      contractRef.current = new ethers.Contract(
+        contractAddress,
+        abi,
+        signerRef.current
+      );
 
       setAccount(userAddress);
       await updateBalances(userAddress);
+
       setMessage("Wallet connected successfully!");
     } catch (err) {
       setError("Failed to connect: " + (err.message || "User rejected"));
@@ -53,12 +62,13 @@ function Crowdfund() {
     }
   };
 
-  // Update Total + Your Balance
+  // Update Balances
   const updateBalances = async (addr) => {
-    if (!contract) return;
+    if (!contractRef.current) return;
+
     try {
-      const total = await contract.checkAllFunds();
-      const yours = await contract.checkYourFunds(addr || account);
+      const total = await contractRef.current.checkAllFunds();
+      const yours = await contractRef.current.checkYourFunds(addr || account);
 
       setBalance(ethers.formatEther(total));
       setYourBalance(ethers.formatEther(yours));
@@ -67,10 +77,15 @@ function Crowdfund() {
     }
   };
 
-  // Donate Function
+  // Donate
   const donate = async () => {
     if (!amount || parseFloat(amount) <= 0) {
       setError("Please enter a valid amount");
+      return;
+    }
+
+    if (!contractRef.current) {
+      setError("Contract not initialized. Please connect wallet.");
       return;
     }
 
@@ -79,10 +94,12 @@ function Crowdfund() {
     setMessage("Sending donation...");
 
     try {
-      const tx = await contract.setFund({
-        value: ethers.parseEther(amount)
+      const tx = await contractRef.current.setFund({
+        value: ethers.parseEther(amount),
       });
+
       await tx.wait();
+
       setMessage(`Donated ${amount} ETH successfully!`);
       setAmount("");
       await updateBalances();
@@ -93,13 +110,15 @@ function Crowdfund() {
     }
   };
 
-  // Withdraw All (Only if you're the owner — be careful!)
+  // Withdraw (Owner)
   const withdrawAll = async () => {
     setLoading(true);
     setMessage("Withdrawing all funds...");
+
     try {
-      const tx = await contract.withdrawlAll();
+      const tx = await contractRef.current.withdrawlAll();
       await tx.wait();
+
       setMessage("All funds withdrawn!");
       await updateBalances();
     } catch (err) {
@@ -109,7 +128,8 @@ function Crowdfund() {
     }
   };
 
-  const shortenAddress = (addr) => addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "Not connected";
+  const shortenAddress = (addr) =>
+    addr ? `${addr.slice(0, 6)}...${addr.slice(-4)}` : "Not connected";
 
   return (
     <div style={{ fontFamily: "Arial, sans-serif", background: "#f4f4ff", minHeight: "100vh", padding: "20px" }}>
@@ -133,7 +153,7 @@ function Crowdfund() {
         </div>
       </nav>
 
-      {/* Main Content */}
+      {/* Main */}
       <div style={{ maxWidth: "800px", margin: "0 auto", textAlign: "center" }}>
         <div style={{ background: "white", borderRadius: "15px", padding: "30px", boxShadow: "0 10px 30px rgba(0,0,0,0.1)" }}>
           <h1 style={{ color: "#4a148c", marginBottom: "10px" }}>Support Our Cause</h1>
@@ -144,6 +164,7 @@ function Crowdfund() {
             <h3 style={{ margin: "10px 0", color: "#333" }}>
               Total Raised: <strong style={{ color: "#6a1b9a" }}>{balance} ETH</strong>
             </h3>
+
             {account && (
               <h4 style={{ margin: "10px 0", color: "#555" }}>
                 Your Contribution: <strong style={{ color: "#9c27b0" }}>{yourBalance} ETH</strong>
@@ -151,7 +172,7 @@ function Crowdfund() {
             )}
           </div>
 
-          {/* Donation Input */}
+          {/* Donation */}
           {account && (
             <div style={{ margin: "30px 0" }}>
               <input
@@ -169,6 +190,7 @@ function Crowdfund() {
                   marginRight: "10px"
                 }}
               />
+
               <button
                 onClick={donate}
                 disabled={loading || !amount}
@@ -188,7 +210,7 @@ function Crowdfund() {
             </div>
           )}
 
-          {/* Owner Withdraw Button (Hidden unless you're the owner) */}
+          {/* Owner Withdraw Button */}
           {account && account.toLowerCase() === "REPLACE_WITH_YOUR_OWNER_ADDRESS".toLowerCase() && (
             <button
               onClick={withdrawAll}
@@ -212,7 +234,6 @@ function Crowdfund() {
           {error && <div style={{ marginTop: "20px", padding: "15px", background: "#ffebee", borderRadius: "8px", color: "red" }}>{error}</div>}
         </div>
 
-        {/* Contract Info */}
         <p style={{ marginTop: "30px", color: "#888", fontSize: "14px" }}>
           Contract: {contractAddress}
         </p>
